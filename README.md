@@ -61,6 +61,30 @@ Then install the `libero` package:
 pip install -e .
 ```
 
+Benchmark paths work immediately after installation, including editable installs
+with `uv pip install -e .`. LIBERO uses package-relative defaults without prompting
+or creating a config file.
+
+To override individual paths, create `libero/.libero/config.yaml` relative to this
+repository, or set `LIBERO_CONFIG_PATH` to another directory containing
+`config.yaml`. Supported keys are `benchmark_root`, `bddl_files`, `init_states`,
+`assets`, and `datasets`; omitted keys retain their package-relative defaults.
+For example:
+
+```yaml
+datasets: /data/libero/datasets
+```
+
+Inspect the resolved asset path with:
+
+```bash
+python -c 'from libero.libero import get_libero_path; print(get_libero_path("assets"))'
+```
+
+Existing config files remain supported. Update any absolute overrides after moving
+the checkout. `set_libero_default_path()` explicitly writes a complete config file
+when needed.
+
 # Datasets
 We provide high-quality human teleoperation demonstrations for the four task suites in **LIBERO**. To download the demonstration dataset, run:
 ```python

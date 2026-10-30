@@ -1,8 +1,12 @@
+"""Resolve benchmark paths using package defaults and optional YAML overrides."""
+
 import os
+
 import yaml
+
 import libero
 
-# This is a default path for localizing all the benchmark related files
+# Config files are optional; importing LIBERO never creates directories or files.
 libero_config_path = os.environ.get(
     "LIBERO_CONFIG_PATH",
     os.path.join(os.path.dirname(libero.__file__), ".libero"),
@@ -11,6 +15,7 @@ config_file = os.path.join(libero_config_path, "config.yaml")
 
 
 def get_default_path_dict(custom_location=None):
+    """Return benchmark paths relative to the package or a custom benchmark root."""
     if custom_location is None:
         benchmark_root_path = os.path.dirname(os.path.abspath(__file__))
     else:
@@ -38,65 +43,36 @@ def get_default_path_dict(custom_location=None):
 
 
 def get_libero_path(query_key):
-    with open(config_file, "r") as f:
-        config = dict(yaml.load(f.read(), Loader=yaml.FullLoader))
+    """Return a named benchmark path, applying any configured per-key overrides.
 
-    # Give warnings in case the user needs to access the paths
-    for key in config:
-        if not os.path.exists(config[key]):
-            print(f"[Warning]: {key} path {config[key]} does not exist!")
+    Missing or empty config files use package-relative defaults. A config file
+    in LIBERO_CONFIG_PATH, or the package's .libero directory, may override any
+    subset of those paths. Reading paths never writes a config file.
+    """
+    config = get_default_path_dict()
+    try:
+        with open(config_file, "r") as f:
+            config.update(yaml.safe_load(f) or {})
+    except FileNotFoundError:
+        pass
 
     assert (
         query_key in config
     ), f"Key {query_key} not found in config file {config_file}. You need to modify it. Available keys are: {config.keys()}"
-    return config[query_key]
+    path = config[query_key]
+    if not os.path.exists(path):
+        print(f"[Warning]: {query_key} path {path} does not exist!")
+    return path
 
 
 def set_libero_default_path(
     custom_location=os.path.dirname(os.path.abspath(__file__)),
 ):
+    """Explicitly save all paths for a benchmark root, creating the config directory."""
     print(
         f"[Warning] You are changing the default path for Libero config. This will affect all the paths in the config file."
     )
     new_config = get_default_path_dict(custom_location)
+    os.makedirs(libero_config_path, exist_ok=True)
     with open(config_file, "w") as f:
-        yaml.dump(new_config, f)
-
-
-if not os.path.exists(libero_config_path):
-    os.makedirs(libero_config_path)
-
-if not os.path.exists(config_file):
-    # Create a default config file
-
-    default_path_dict = get_default_path_dict()
-    answer = input(
-        "Do you want to specify a custom path for the dataset folder? (Y/N): "
-    ).lower()
-    if answer == "y":
-        # If the user wants to specify a custom storage path, prompt them to enter it
-        custom_dataset_path = input(
-            "Enter the path where you want to store the datasets: "
-        )
-        full_custom_dataset_path = os.path.join(
-            os.path.abspath(os.path.expanduser(custom_dataset_path)), "datasets"
-        )
-        # Check if the custom storage path exists, and create if it doesn't
-
-        print("The full path of the custom storage path you entered is:")
-        print(full_custom_dataset_path)
-        print("Do you want to continue? (Y/N)")
-        confirm_answer = input().lower()
-        if confirm_answer == "y":
-            if not os.path.exists(full_custom_dataset_path):
-                os.makedirs(full_custom_dataset_path)
-            default_path_dict["datasets"] = full_custom_dataset_path
-    print("Initializing the default config file...")
-    print(
-        f"The following information is stored in the config file: {config_file}"
-    )
-    # write all the paths into a yaml file
-    with open(config_file, "w") as f:
-        yaml.dump(default_path_dict, f)
-    for key, value in default_path_dict.items():
-        print(f"{key}: {value}")
+        yaml.safe_dump(new_config, f)
